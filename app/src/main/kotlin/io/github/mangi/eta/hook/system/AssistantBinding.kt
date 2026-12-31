@@ -63,7 +63,12 @@ internal fun rewriteManagedAssistantSettingIfOverwritten(
     }
     val binding = assistantBindingFor(target) ?: return null
     if (isSameComponentName(binding.componentName, value)) return null
-    if (extractPackageFromComponent(value) != ModuleConfig.XIAOAI_PACKAGE) return null
+    val overwriterPackage = extractPackageFromComponent(value) ?: return null
+    if (overwriterPackage != ModuleConfig.XIAOAI_PACKAGE &&
+        overwriterPackage != ModuleConfig.AICY_PACKAGE
+    ) {
+        return null
+    }
     return binding.shortComponentName
 }
 

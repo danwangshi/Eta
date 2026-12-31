@@ -352,6 +352,8 @@
   <string name="ui_lsposed_service_is_not_connected_44734d">LSPosed service is not connected</string>
   <string name="ui_linux_tool_environment_314d22">Linux tool environment</string>
   <string name="ui_provider_does_not_exist_83cee6">Provider not found</string>
+  <string name="ui_flyme_screen_search_takeover_title">Long-press navigation bar for screen Q&amp;A</string>
+  <string name="ui_flyme_screen_search_takeover_summary">Replaces Flyme Home / mBack long-press screen recognition with screen Q&amp;A (set Power Assistant target to Eta or Gemini first)</string>
   <string name="ui_search_in_one_turn_179584">Circle to Search</string>
   <string name="ui_contextual_usage_d12810">Context usage</string>
   <string name="ui_context_length_tokens_227860">Context window (tokens)</string>

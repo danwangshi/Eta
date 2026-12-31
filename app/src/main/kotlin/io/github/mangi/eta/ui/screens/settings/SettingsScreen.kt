@@ -685,15 +685,25 @@ private fun SettingsPageContent(
                     SwitchPref(
                         context = context,
                         prefs = prefs,
-                        title = stringResource(R.string.ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117),
+                        title = stringResource(
+                            if (isFlymeDevice()) R.string.ui_flyme_screen_search_takeover_title
+                            else R.string.ui_long_press_on_the_gesture_bar_triggers_a_circle_to_s_b80117
+                        ),
+                        summary = if (isFlymeDevice()) {
+                            stringResource(R.string.ui_flyme_screen_search_takeover_summary)
+                        } else {
+                            null
+                        },
                         key = Prefs.Keys.GESTURE_BAR_CIRCLE_TO_SEARCH,
                     )
-                    SwitchPref(
-                        context = context,
-                        prefs = prefs,
-                        title = stringResource(R.string.ui_long_press_with_two_fingers_to_trigger_a_circle_sear_ab597a),
-                        key = Prefs.Keys.DOUBLE_FINGER_CIRCLE_TO_SEARCH,
-                    )
+                    if (!isFlymeDevice()) {
+                        SwitchPref(
+                            context = context,
+                            prefs = prefs,
+                            title = stringResource(R.string.ui_long_press_with_two_fingers_to_trigger_a_circle_sear_ab597a),
+                            key = Prefs.Keys.DOUBLE_FINGER_CIRCLE_TO_SEARCH,
+                        )
+                    }
                 }
             }
         }
@@ -857,6 +867,9 @@ private fun putStringSync(
     value: String,
 ): Boolean =
     runCatching { prefs.edit().putString(key, value).commit() }.getOrDefault(false)
+
+private fun isFlymeDevice(): Boolean =
+    android.os.Build.MANUFACTURER.lowercase(java.util.Locale.ROOT) == "meizu"
 
 @Composable
 private fun PowerAssistantTarget.displayName(): String =

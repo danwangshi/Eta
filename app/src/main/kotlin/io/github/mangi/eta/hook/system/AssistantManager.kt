@@ -1120,7 +1120,7 @@ internal object AssistantManager {
                 if (replacement != null) {
                     val updatedArgs = args.toTypedArray()
                     updatedArgs[2] = replacement
-                    logger.debug { "AssistantManager: 已拦截对 $key 的小爱覆写并保持托管目标" }
+                    logger.debug { "AssistantManager: 已拦截对 $key 的系统语音助手覆写并保持托管目标" }
                     chain.proceed(updatedArgs)
                 } else {
                     chain.proceed()

@@ -13,6 +13,7 @@ import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.hook.aimemory.ColorOsMemoryHooks
 import io.github.mangi.eta.hook.colordirect.ColorDirectHooks
 import io.github.mangi.eta.hook.google.GoogleAppHooks
+import io.github.mangi.eta.hook.flyme.FlymeScreenSearchHooks
 import io.github.mangi.eta.hook.google.GoogleEligibilityHooks
 import io.github.mangi.eta.hook.hyperos.HyperOsLauncherHooks
 import io.github.mangi.eta.hook.hyperos.HyperOsScreenSearchHooks
@@ -61,7 +62,15 @@ class ModuleMain : XposedModule() {
 
             ModuleConfig.SYSTEM_UI_PACKAGE -> {
                 if (currentProcessName == ModuleConfig.SYSTEM_UI_PACKAGE) {
-                    recordInstallation(SystemUiHooks.install(this, logger, param.classLoader))
+                    recordInstallation(
+                        HookInstallation.combine(
+                            group = "SystemUI",
+                            installations = listOf(
+                                SystemUiHooks.install(this, logger, param.classLoader),
+                                FlymeScreenSearchHooks.install(this, logger, param.classLoader),
+                            )
+                        )
+                    )
                 }
             }
 

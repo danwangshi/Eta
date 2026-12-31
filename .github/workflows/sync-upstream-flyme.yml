@@ -1,0 +1,394 @@
+name: Sync Upstream & Build Flyme APK
+
+on:
+  schedule:
+    # 每 6 小时一次，错开整点（UTC 时间 0/6/12/18 点的第 17 分）
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '即使上游无新提交也强制构建一次'
+        required: true
+        type: boolean
+        default: false
+  push:
+    branches:
+      - main
+
+# 串行化同步与构建，避免两个任务同时 push main 或互相覆盖 Rolling Release
+concurrency:
+  group: flyme-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM_GIT_URL: https://github.com/Mangi-11/Eta.git
+  KEYSTORE_CACHE_KEY: flyme-keystore-signing-v1
+
+jobs:
+  sync:
+    name: 同步 upstream/main 到 Fork main
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    outputs:
+      should_build: ${{ steps.decide.outputs.should_build }}
+      built_sha: ${{ steps.decide.outputs.built_sha }}
+      short_sha: ${{ steps.decide.outputs.short_sha }}
+      merged_upstream_sha: ${{ steps.decide.outputs.merged_upstream_sha }}
+
+    steps:
+      - name: 检出 main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: 配置 Git 并合并 upstream/main
+        id: merge
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force || false }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # 本地 main 对齐远端最新引用
+          git fetch origin main
+          git switch -C main origin/main
+
+          git fetch "$UPSTREAM_GIT_URL" main
+          UPSTREAM_SHA="$(git rev-parse FETCH_HEAD)"
+          echo "UPSTREAM_SHA=$UPSTREAM_SHA" >> "$GITHUB_ENV"
+
+          BASE_BEFORE="$(git rev-parse HEAD)"
+          if git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
+            echo "上游提交已包含在当前 main 中，无需合并。"
+          else
+            set +e
+            git merge --no-edit -m "chore(sync): merge upstream/main into flyme fork [skip ci]" "$UPSTREAM_SHA"
+            MERGE_CODE=$?
+            set -e
+
+            if [[ $MERGE_CODE -ne 0 ]]; then
+              CONFLICT_BRANCH="sync-conflict-$(date -u +%Y%m%d-%H%M%S)"
+              CONFLICT_FILES="$(git diff --name-only --diff-filter=U | tr '\n' ' ')"
+              echo "::error::与上游合并发生冲突，涉及文件：$CONFLICT_FILES"
+
+              # 保存含冲突标记的现场到独立分支供人工解冲突，绝不强行推送 main
+              git add -A
+              git commit --no-verify -m "chore(sync): save conflicting merge state ($CONFLICT_BRANCH) [skip ci]" || true
+              if git push origin "HEAD:refs/heads/$CONFLICT_BRANCH"; then
+                PUSH_MSG="冲突现场已推送到远端分支 \`$CONFLICT_BRANCH\`"
+              else
+                PUSH_MSG="冲突分支推送失败，请手动在本地执行 git merge $UPSTREAM_SHA 复现"
+              fi
+
+              git reset --hard "$BASE_BEFORE"
+              git clean -fd
+
+              {
+                echo "### Upstream 同步冲突"
+                echo ""
+                echo "- Upstream 提交：\`$UPSTREAM_SHA\`"
+                echo "- $PUSH_MSG"
+                echo "- 冲突文件：\`$CONFLICT_FILES\`"
+                echo "- \`origin/main\` 未被修改。请在本地将 \`$CONFLICT_BRANCH\` 合并到 \`main\` 手动解冲突后 push（勿用 \`git merge -X theirs\`，否则会直接覆盖丢失 Flyme 适配）。"
+              } >> "$GITHUB_STEP_SUMMARY"
+
+              exit 1
+            fi
+          fi
+
+          AFTER_SHA="$(git rev-parse HEAD)"
+          SHOULD_BUILD="false"
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            # 非 [skip ci] 的 push 事件走到这里时总是构建一次
+            SHOULD_BUILD="true"
+          elif [[ "$FORCE" == "true" ]]; then
+            SHOULD_BUILD="true"
+          elif [[ "$AFTER_SHA" != "$BASE_BEFORE" ]]; then
+            # 本次产生了新的上游合并提交
+            SHOULD_BUILD="true"
+          fi
+
+          if [[ "$AFTER_SHA" != "$BASE_BEFORE" ]]; then
+            git push origin HEAD:main
+            echo "已推送同步后的 main：$AFTER_SHA"
+          else
+            echo "main 相对 origin/main 无变化，不执行 push。"
+          fi
+
+          {
+            echo "merged_sha=$AFTER_SHA"
+            echo "should_build=$SHOULD_BUILD"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 输出构建决策
+        id: decide
+        env:
+          MERGED_SHA: ${{ steps.merge.outputs.merged_sha }}
+          SHOULD_BUILD: ${{ steps.merge.outputs.should_build }}
+          UPSTREAM_SHA: ${{ env.UPSTREAM_SHA }}
+        run: |
+          {
+            echo "built_sha=$MERGED_SHA"
+            echo "short_sha=${MERGED_SHA::7}"
+            echo "should_build=$SHOULD_BUILD"
+            echo "merged_upstream_sha=$UPSTREAM_SHA"
+          } >> "$GITHUB_OUTPUT"
+          echo "should_build=$SHOULD_BUILD, built_sha=$MERGED_SHA"
+
+      - name: 汇总同步结果
+        env:
+          MERGED_UPSTREAM_SHA: ${{ steps.decide.outputs.merged_upstream_sha }}
+          SHOULD_BUILD: ${{ steps.decide.outputs.should_build }}
+          BUILT_SHA: ${{ steps.decide.outputs.built_sha }}
+        run: |
+          {
+            echo "### 同步结果"
+            echo ""
+            echo "- Upstream main HEAD：\`$MERGED_UPSTREAM_SHA\`"
+            echo "- 目标构建提交：\`$BUILT_SHA\`"
+            echo "- 本次是否构建：\`$SHOULD_BUILD\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build-flyme:
+    name: 测试、签名并发布 Flyme APK
+    needs: sync
+    if: needs.sync.result == 'success' && needs.sync.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+
+    steps:
+      - name: 检出合并后的提交
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.sync.outputs.built_sha }}
+          fetch-depth: 0
+
+      - name: 配置构建环境
+        uses: ./.github/actions/setup-build
+
+      - name: 恢复 Flyme 自签名 keystore 缓存
+        id: keystore-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.flyme-keystore
+          key: ${{ env.KEYSTORE_CACHE_KEY }}
+
+      - name: 准备签名 keystore（优先 Secrets，否则回退自签名证书）
+        env:
+          ETA_RELEASE_KEYSTORE_BASE64: ${{ secrets.ETA_RELEASE_KEYSTORE_BASE64 }}
+          ETA_RELEASE_STORE_PASSWORD: ${{ secrets.ETA_RELEASE_STORE_PASSWORD }}
+          ETA_RELEASE_KEY_ALIAS: ${{ secrets.ETA_RELEASE_KEY_ALIAS }}
+          ETA_RELEASE_KEY_PASSWORD: ${{ secrets.ETA_RELEASE_KEY_PASSWORD }}
+          FLYME_KEYSTORE_BASE64: ${{ secrets.FLYME_KEYSTORE_BASE64 }}
+          FLYME_KEYSTORE_STORE_PASSWORD: ${{ secrets.FLYME_KEYSTORE_STORE_PASSWORD }}
+          FLYME_KEYSTORE_KEY_ALIAS: ${{ secrets.FLYME_KEYSTORE_KEY_ALIAS }}
+          FLYME_KEYSTORE_KEY_PASSWORD: ${{ secrets.FLYME_KEYSTORE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          if [[ -n "$ETA_RELEASE_KEYSTORE_BASE64" ]]; then
+            if [[ -z "$ETA_RELEASE_STORE_PASSWORD" || -z "$ETA_RELEASE_KEY_ALIAS" || -z "$ETA_RELEASE_KEY_PASSWORD" ]]; then
+              echo "::error::配置了 ETA_RELEASE_KEYSTORE_BASE64 但其余 3 个 ETA_RELEASE_* 签名 Secrets 不完整。"
+              exit 1
+            fi
+            KS_DIR="$RUNNER_TEMP/flyme-signing"
+            mkdir -p "$KS_DIR"
+            KS_FILE="$KS_DIR/release.jks"
+            printf '%s' "$ETA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KS_FILE"
+            STORE_PASS="$ETA_RELEASE_STORE_PASSWORD"
+            KEY_ALIAS="$ETA_RELEASE_KEY_ALIAS"
+            KEY_PASS="$ETA_RELEASE_KEY_PASSWORD"
+            echo "使用上游 ETA_RELEASE_* Secrets 签名 Release APK。"
+          elif [[ -n "$FLYME_KEYSTORE_BASE64" ]]; then
+            if [[ -z "$FLYME_KEYSTORE_STORE_PASSWORD" || -z "$FLYME_KEYSTORE_KEY_ALIAS" || -z "$FLYME_KEYSTORE_KEY_PASSWORD" ]]; then
+              echo "::error::配置了 FLYME_KEYSTORE_BASE64 但其余 3 个 FLYME_KEYSTORE_* 签名 Secrets 不完整。"
+              exit 1
+            fi
+            KS_DIR="$RUNNER_TEMP/flyme-signing"
+            mkdir -p "$KS_DIR"
+            KS_FILE="$KS_DIR/flyme-secrets.jks"
+            printf '%s' "$FLYME_KEYSTORE_BASE64" | base64 --decode > "$KS_FILE"
+            STORE_PASS="$FLYME_KEYSTORE_STORE_PASSWORD"
+            KEY_ALIAS="$FLYME_KEYSTORE_KEY_ALIAS"
+            KEY_PASS="$FLYME_KEYSTORE_KEY_PASSWORD"
+            echo "使用 FLYME_KEYSTORE_* Secrets 签名 Release APK。"
+          else
+            KS_DIR="$HOME/.flyme-keystore"
+            mkdir -p "$KS_DIR"
+            KS_FILE="$KS_DIR/flyme.jks"
+            PROPS_FILE="$KS_DIR/keystore.properties"
+
+            if [[ -f "$KS_FILE" && -f "$PROPS_FILE" ]]; then
+              STORE_PASS="$(grep '^storePassword=' "$PROPS_FILE" | cut -d= -f2-)"
+              KEY_ALIAS="$(grep '^keyAlias=' "$PROPS_FILE" | cut -d= -f2-)"
+              KEY_PASS="$(grep '^keyPassword=' "$PROPS_FILE" | cut -d= -f2-)"
+              echo "复用 GitHub Actions 缓存中的 Flyme 自签名证书，保证覆盖安装不丢数据。"
+            else
+              STORE_PASS="$(openssl rand -hex 24)"
+              KEY_PASS="$STORE_PASS"
+              KEY_ALIAS="flyme"
+              echo "::add-mask::$STORE_PASS"
+              keytool -genkeypair -v \
+                -keystore "$KS_FILE" \
+                -alias "$KEY_ALIAS" \
+                -keyalg RSA -keysize 4096 -validity 10950 \
+                -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+                -dname "CN=Eta Flyme Fork, OU=Flyme, O=EtaFork, C=CN"
+              {
+                echo "storePassword=$STORE_PASS"
+                echo "keyAlias=$KEY_ALIAS"
+                echo "keyPassword=$KEY_PASS"
+              } > "$PROPS_FILE"
+              chmod 600 "$PROPS_FILE"
+              echo "::warning::未配置签名 Secrets，已生成新的 Flyme 自签名证书（由 actions/cache 在任务结束保存）。缓存可能被清理或驱逐，长期固定签名请务必配置 ETA_RELEASE_* Secrets，详见 docs/FLYME_FORK_SYNC.md。"
+            fi
+          fi
+
+          # 通过 $GITHUB_ENV 传递给后续步骤（不打印明文）
+          {
+            echo "KS_FILE=$KS_FILE"
+            echo "KS_STORE_PASS=$STORE_PASS"
+            echo "KS_ALIAS=$KEY_ALIAS"
+            echo "KS_KEY_PASS=$KEY_PASS"
+          } >> "$GITHUB_ENV"
+
+      - name: 运行单元测试（含 Flyme 测试）
+        run: ./gradlew --no-configuration-cache :app:testDebugUnitTest
+
+      - name: 上传测试报告
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: flyme-test-reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: 构建 Release APK（未签名包，稍后统一 apksigner 签名）
+        run: ./gradlew --no-configuration-cache :app:assembleRelease
+
+      - name: zipalign + apksigner 签名并整理 APK
+        id: package
+        env:
+          SHORT_SHA: ${{ needs.sync.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          release_apks=(app/build/outputs/apk/release/Eta-v*.apk)
+          if [[ ${#release_apks[@]} -ne 1 ]]; then
+            echo "::error::Release APK 数量异常（${#release_apks[@]}）。"
+            exit 1
+          fi
+
+          apksigner_path="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          zipalign_path="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
+          if [[ -z "$apksigner_path" || -z "$zipalign_path" ]]; then
+            echo "::error::未找到 apksigner 或 zipalign。"
+            exit 1
+          fi
+
+          version_name="$(jq -r '.elements[0].versionName' app/build/outputs/apk/release/output-metadata.json)"
+          out_dir="$RUNNER_TEMP/flyme-release"
+          mkdir -p "$out_dir"
+          aligned_apk="$out_dir/aligned.apk"
+          final_name="Eta-flyme-v${version_name}-${SHORT_SHA}.apk"
+          final_apk="$out_dir/$final_name"
+
+          "$zipalign_path" -f -p 4 "${release_apks[0]}" "$aligned_apk"
+          "$apksigner_path" sign \
+            --ks "$KS_FILE" \
+            --ks-key-alias "$KS_ALIAS" \
+            --ks-pass "pass:$KS_STORE_PASS" \
+            --key-pass "pass:$KS_KEY_PASS" \
+            --out "$final_apk" \
+            "$aligned_apk"
+          "$apksigner_path" verify --verbose --print-certs "$final_apk"
+
+          # 固定文件名副本，便于手机端用固定 URL 下载最新版
+          cp "$final_apk" "$out_dir/Eta-flyme-latest.apk"
+
+          {
+            echo "apk_path=$final_apk"
+            echo "latest_apk_path=$out_dir/Eta-flyme-latest.apk"
+            echo "apk_name=$final_name"
+            echo "version_name=$version_name"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 上传 APK 到 Artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: ${{ steps.package.outputs.apk_name }}
+          path: ${{ steps.package.outputs.apk_path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 更新 Rolling Release（flyme-latest）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: flyme-latest
+          BUILT_SHA: ${{ needs.sync.outputs.built_sha }}
+          SHORT_SHA: ${{ needs.sync.outputs.short_sha }}
+          UPSTREAM_SHA: ${{ needs.sync.outputs.merged_upstream_sha }}
+          APK_PATH: ${{ steps.package.outputs.apk_path }}
+          LATEST_APK_PATH: ${{ steps.package.outputs.latest_apk_path }}
+          APK_NAME: ${{ steps.package.outputs.apk_name }}
+          VERSION_NAME: ${{ steps.package.outputs.version_name }}
+        run: |
+          set -euo pipefail
+
+          # 固定 tag 指向本次构建提交（flyme-latest 不匹配上游 android-release.yml 的 v* 标签，不会触发上游发版流）
+          git push --force origin "$BUILT_SHA:refs/tags/$TAG"
+
+          NOTES="$(cat <<EOF
+          ## Eta Flyme 适配滚动构建
+
+          - APK 文件：\`$APK_NAME\`
+          - 版本号：\`$VERSION_NAME\`（构建提交 \`$BUILT_SHA\`）
+          - 已合并上游：\`$UPSTREAM_SHA\`（https://github.com/Mangi-11/Eta/commit/$UPSTREAM_SHA）
+
+          ### 手机端固定下载地址
+          https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Eta-flyme-latest.apk
+
+          > 若本版本提示“签名冲突/无法覆盖安装”，说明签名证书发生过变化，请先备份数据再卸载重装，或为仓库配置固定的签名 Secrets。
+          EOF
+          )"
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Eta Flyme 最新版 (v${VERSION_NAME}+${SHORT_SHA})" \
+              --notes "$NOTES"
+          else
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$BUILT_SHA" \
+              --title "Eta Flyme 最新版 (v${VERSION_NAME}+${SHORT_SHA})" \
+              --notes "$NOTES"
+          fi
+
+          # 清理 Release 上旧的附件，只保留本次版本与固定名副本
+          OLD_ASSETS="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' || true)"
+          while IFS= read -r asset; do
+            if [[ -n "$asset" && "$asset" != "$APK_NAME" && "$asset" != "Eta-flyme-latest.apk" ]]; then
+              gh release delete-asset "$TAG" "$asset" --repo "$GITHUB_REPOSITORY" --yes || true
+            fi
+          done <<< "$OLD_ASSETS"
+
+          gh release upload "$TAG" "$APK_PATH" "$LATEST_APK_PATH" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber

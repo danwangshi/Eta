@@ -357,6 +357,8 @@
   <string name="ui_lsposed_service_is_not_connected_44734d">LSPosed 服务未连接</string>
   <string name="ui_linux_tool_environment_314d22">Linux 工具环境</string>
   <string name="ui_provider_does_not_exist_83cee6">提供商不存在</string>
+  <string name="ui_flyme_screen_search_takeover_title">长按导航栏识屏问答</string>
+  <string name="ui_flyme_screen_search_takeover_summary">接管 Flyme Home / mBack 长按识屏，改为屏幕问答（需先将上方电源键助理目标设为 Eta 或 Gemini）</string>
   <string name="ui_search_in_one_turn_179584">一圈即搜</string>
   <string name="ui_contextual_usage_d12810">上下文用量</string>
   <string name="ui_context_length_tokens_227860">上下文窗口（tokens）</string>

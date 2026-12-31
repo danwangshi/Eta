@@ -57,6 +57,15 @@ internal object ContextualSearchHooks {
         // 这里直接守住系统服务启动尾段，不再把 deviceHasConfigString 当成唯一生效点。
         val systemServerClass = HookSupport.findClassOrNull(classLoader, ModuleConfig.SYSTEM_SERVER_CLASS)
         val timingsClass = HookSupport.findClassOrNull(classLoader, ModuleConfig.TIMINGS_TRACE_AND_SLOG_CLASS)
+        val contextualSearchClass = HookSupport.findClassOrNull(classLoader, ModuleConfig.CONTEXTUAL_SEARCH_CLASS)
+        if (contextualSearchClass == null) {
+            hooks.skipped(
+                id = "system.contextual-search-bootstrap",
+                description = "SystemServer.startOtherServices",
+                detail = "当前系统未提供 ContextualSearchManagerService，跳过一圈即搜服务补启动",
+            )
+            return
+        }
         val startOtherServicesMethod = if (systemServerClass != null && timingsClass != null) {
             HookSupport.findMethod(systemServerClass, "startOtherServices", timingsClass)
         } else {
