@@ -5,7 +5,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/Mangi-11/Eta?logo=github&label=Stars&color=1677FF)](https://github.com/Mangi-11/Eta/stargazers)
 [![GitHub Releases 累计下载量](https://img.shields.io/github/downloads/Mangi-11/Eta/total?logo=github&label=Downloads&color=1677FF)](https://github.com/Mangi-11/Eta/releases)
 ![minSdk 34](https://img.shields.io/badge/minSdk-34-3DDC84?logo=android&logoColor=white)
-![ColorOS & HyperOS](https://img.shields.io/badge/ROM%20Integrations-ColorOS%20%26%20HyperOS-1677FF)
+![ColorOS & HyperOS & Flyme](https://img.shields.io/badge/ROM%20Integrations-ColorOS%20%26%20HyperOS%20%26%20Flyme-1677FF)
 [![GPL-3.0 License](https://img.shields.io/github/license/Mangi-11/Eta?color=1677FF)](LICENSE)
 
 <a href="https://trendshift.io/repositories/116433"><img src="https://trendshift.io/api/badge/trendshift/repositories/116433/daily?language=Kotlin" alt="Eta · Trendshift Kotlin 日榜" width="250" height="55"></a>
@@ -18,7 +18,9 @@
 
 自备 **API Key（BYOK）** 即可使用。兼容 **Android 14+** 各品牌设备，基础功能免 Root；Root 与 LSPosed 按需解锁深层个人上下文与系统级增强。
 
-[下载 APK](https://github.com/Mangi-11/Eta/releases) · [界面预览](#界面预览) · [特性](#特性) · [权限分层](#权限与设备支持) · [快速开始](#快速开始) · [为什么做 Eta](docs/WHY_ETA.md)
+> **Flyme 适配版（本 Fork 专属）**：本仓库是上游 [Mangi-11/Eta](https://github.com/Mangi-11/Eta) 的 Fork，在原版 ColorOS / HyperOS 适配基础上新增了对 **魅族 Flyme（10.5 / Android 14）** 的系统级适配（双段长按电源键、长按小横条识屏问答）及本机 Magpie 自签 HTTPS 语音修复，并提供每 6 小时自动合并上游更新并打包签名 APK 的工作流。**本适配版请从本 Fork 的 [flyme-latest Release](https://github.com/danwangshi/Eta/releases/tag/flyme-latest) 下载。**
+
+[下载 APK（Flyme 适配版）](https://github.com/danwangshi/Eta/releases/download/flyme-latest/Eta-flyme-latest.apk) · [Flyme 适配说明](#flyme-适配说明本-fork) · [界面预览](#界面预览) · [特性](#特性) · [权限分层](#权限与设备支持) · [快速开始](#快速开始) · [为什么做 Eta](docs/WHY_ETA.md)
 
 ## 界面预览
 
@@ -69,6 +71,7 @@
 - 优先调用 Android 系统 API 与内置应用接口操作日历、闹钟、便签、系统开关与应用冻结，并可通过 Android 16+ `AppFunctions` 发现和调用第三方应用开放的接口。
 - 结合无障碍与原图视觉的 **GUI Agent** 既可在主屏跨应用自动执行任务，也可在 Root 或 LSPosed 下默认转入**后台受信任虚拟屏**静默运行，通过侧边磁吸浮窗实时预览，到收银台或确认页一键移交主屏。
 - 适配 ColorOS / HyperOS 的 LSPosed 模块支持将长按电源键切换为唤起 Eta 或 Gemini（防止默认助理被系统重置）、无障碍后台防杀保护与解锁 Google 一圈即搜。
+- **Flyme（本 Fork）**：适配 Flyme 官方双段电源键交互（长按约 0.5s 弹 Eta，继续按约 2.8s 弹原生关机菜单），并把长按底部小横条 / mBack 的 Aicy 识屏接管为 Eta 屏幕问答。
 
 ### Agent Runtime 与移动终端
 
@@ -92,7 +95,29 @@
 | --- | --- | --- |
 | **普通设备（免 Root）** | Android 14+（ARM64），按需授予常规权限与无障碍 | 模型对话与完整 Agent Loop、主动记忆、Skills 与双向 MCP、Subagent 与定时任务；酒馆角色、AI 生图、内置浏览器、普通终端与 PRoot Linux；日历 / 通知 / 位置 / 应用使用统计、主屏 GUI Agent、原生默认数字助理 |
 | **Root 设备** | 授予 Root 权限（Magisk / KernelSU） | 后台受信任虚拟屏静默运行；`su -mm` chroot Linux 与 Root Shell；系统开关、应用冻结与系统内置应用接口（闹钟 / 计时器 / 便签）；短信验证码、通话、健康汇总，以及相册搜图、录音与聊天图片读取；ColorOS 系统数据聚合服务（DMP）检索与未加密小布记忆快照查询 |
-| **LSPosed + 适配 ROM** | 在 LSPosed 激活模块并勾选对应作用域后重启 | 后台虚拟屏增强；无障碍服务后台防杀保护；ColorOS / HyperOS 长按电源键唤起 Eta 或 Gemini（防默认助理重置）；解锁 Google 一圈即搜（手势条长按 / 双指识屏）；ColorOS 小布记忆加密数据库进程内直连 |
+| **LSPosed + 适配 ROM** | 在 LSPosed 激活模块并勾选对应作用域后重启 | 后台虚拟屏增强；无障碍服务后台防杀保护；ColorOS / HyperOS / Flyme 长按电源键唤起 Eta 或 Gemini（防默认助理重置）；ColorOS / HyperOS 解锁 Google 一圈即搜、Flyme 长按小横条 / mBack 识屏问答；ColorOS 小布记忆加密数据库进程内直连 |
+
+## Flyme 适配说明（本 Fork）
+
+已在 **魅族 20 / Flyme 10.5.5（Android 14）+ KernelSU + LSPosed（API 102）** 上实机验证。LSPosed 需勾选 `system` 与 `com.android.systemui` 两个作用域并重启手机，同时授予 Eta「悬浮窗」权限（否则浮窗一闪即退）。
+
+### 电源键官方双段长按（无需开启 Aicy 电源唤醒）
+
+- **长按约 0.5s**：唤起 Eta（或所选 Gemini），松手不会触发息屏。
+- **继续按住至约 2.8s**：自动收起 Eta 浮窗并弹出 Flyme 原生关机菜单。
+- 设置页可选电源键目标（Eta / Gemini / 系统默认）并开启「自动设置默认助理」，内置对 Aicy（`com.meizu.voiceassistant`）的默认助理防抢保护。
+
+### 长按小横条识屏问答
+
+- 拦截 Flyme SystemUI 的统一识屏入口 `NavBarActionsConfig.helpStartAI`，在设置页开启「**长按导航栏识屏问答**」（需电源键助理目标非「系统默认」）后，长按底部小横条 / mBack 会直接唤起所选助理进行屏幕问答；关闭开关则保留原 Aicy 识屏。
+- 因 Flyme 系统移除了 `ContextualSearchManagerService`（无 `contextual_search` 服务），Google 原版一圈即搜不适用于 Flyme，故以 Eta 自带的截图与屏幕上下文问答替代。
+
+### 本机 Magpie 自签 HTTPS 语音识别修复
+
+- 针对本机 Alpine 环境 Magpie 开启 HTTPS（`https://127.0.0.1:3425/v1`）时，因自签 CA 携带的 `NameConstraints` 扩展被 Android BoringSSL 拒绝（`unsupported name constraint type`）而误报「无法连接语音服务，请检查网络」的问题，本 Fork 在语音客户端加入了**仅对 `127.0.0.1` / `localhost` / `::1` 回环地址生效**的本地 CA 签名校验（验证签名、有效期与 SAN 主机名），公网 HTTPS 仍严格走系统默认 CA。
+- 语音服务地址保持 `https://127.0.0.1:3425/v1`，API Key 默认 `magpie`，识别模型可用 `workbuddy/workbuddy-transcribe`。本机 Magpie 在手机重启后需在 Eta 内手动拉起一次。
+
+完整使用说明、权限配置与故障排查见 **[Flyme 适配版使用与适配说明](docs/FLYME_USER_GUIDE.md)**；自动合并上游与打包发布机制见 [Flyme Fork 自动同步与 APK 构建说明](docs/FLYME_FORK_SYNC.md)。
 
 ## 快速开始
 
@@ -105,6 +130,8 @@
 
 ## 更多文档
 
+- [Flyme 适配版使用与适配说明](docs/FLYME_USER_GUIDE.md)：Flyme 电源键双段交互、小横条识屏问答、配置与排障、本机 Magpie 语音 HTTPS 修复说明
+- [Flyme Fork 自动同步与 APK 构建说明](docs/FLYME_FORK_SYNC.md)：上游自动同步合并策略、冲突隔离与签名发布配置
 - [为什么做 Eta](docs/WHY_ETA.md)：项目初衷、手机 AI 生态观察与 Agentic OS 展望
 - [终端原生组件](docs/TERMINAL_NATIVE.md)：PTY 与 PRoot 原生组件构建方式
 - [第三方声明](docs/THIRD_PARTY_NOTICES.md)：第三方组件、字体、图标与开源许可证

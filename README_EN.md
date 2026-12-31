@@ -6,6 +6,7 @@
 [![Total GitHub Releases downloads](https://img.shields.io/github/downloads/Mangi-11/Eta/total?logo=github&label=Downloads&color=1677FF)](https://github.com/Mangi-11/Eta/releases)
 ![minSdk 34](https://img.shields.io/badge/minSdk-34-3DDC84?logo=android&logoColor=white)
 ![ColorOS & HyperOS](https://img.shields.io/badge/ROM%20Integrations-ColorOS%20%26%20HyperOS-1677FF)
+![Flyme 10.5](https://img.shields.io/badge/ROM%20Integration-Flyme%2010.5-1A73E8)
 [![GPL-3.0 License](https://img.shields.io/github/license/Mangi-11/Eta?color=1677FF)](LICENSE)
 
 <a href="https://trendshift.io/repositories/116433"><img src="https://trendshift.io/api/badge/trendshift/repositories/116433/daily?language=Kotlin" alt="Eta · Trendshift Kotlin Daily" width="250" height="55"></a>
@@ -18,7 +19,7 @@ Beyond task execution, a phone is naturally an **always-with-you Personal Agent*
 
 Bring your own API key (**BYOK**). Runs on **Android 14+** devices across phone brands without root; Root and LSPosed unlock deeper personal context and system-level enhancements on demand.
 
-[Download APK](https://github.com/Mangi-11/Eta/releases) · [Screenshots](#screenshots) · [Features](#features) · [Permissions](#permissions--device-support) · [Getting Started](#getting-started) · [Why I Built Eta](docs/WHY_ETA_EN.md)
+[Download APK](https://github.com/Mangi-11/Eta/releases) · [Screenshots](#screenshots) · [Features](#features) · [Permissions](#permissions--device-support) · [Getting Started](#getting-started) · [Flyme Integration](#flyme-integration-this-fork) · [Why I Built Eta](docs/WHY_ETA_EN.md)
 
 ## Screenshots
 
@@ -92,7 +93,7 @@ Each tier builds on the one above it:
 | :--- | :--- | :--- |
 | **Standard Devices (No Root)** | Android 14+ (ARM64), any brand, standard OS permissions | Chat & all model providers, Proactive AI & Memory, Skills, bidirectional MCP, Subagents, scheduled tasks, browser, image generation, SillyTavern character cards, terminal & PRoot Linux, calendar / notifications / location / app usage, main-screen GUI Agent, and native digital assistant wake. |
 | **Rooted Devices** | Root access granted (Magisk / KernelSU) | Trusted background virtual display, root shell & `su -mm` Linux chroot, system toggles & app freezing, built-in app actions (alarms, system notes, and `AppFunctions` root fallback), deeper on-device data (SMS & OTPs, call logs, photo OCR & visual search, health, and chat images), ColorOS DMP aggregated search, and unencrypted Xiaobu Memory snapshots. |
-| **LSPosed + Compatible ROMs** | LSPosed module enabled with target scopes on ColorOS / HyperOS | Background virtual display enhancement, accessibility keep-alive protection, ColorOS / HyperOS power-button remapping to Eta or Gemini (with default-assistant lock), Google Circle to Search (gesture bar long press or two-finger press), and in-process access to encrypted Xiaobu Memory databases. |
+| **LSPosed + Compatible ROMs** | LSPosed module enabled with target scopes on ColorOS / HyperOS (Flyme supported by [this fork](#flyme-integration-this-fork)) | Background virtual display enhancement, accessibility keep-alive protection, ColorOS / HyperOS power-button remapping to Eta or Gemini (with default-assistant lock; Flyme power-button and navigation-bar integration in this fork), Google Circle to Search (gesture bar long press or two-finger press, not on Flyme), and in-process access to encrypted Xiaobu Memory databases. |
 
 ## Getting Started
 
@@ -103,10 +104,29 @@ Each tier builds on the one above it:
 
 > **Privacy note**: Task context, images, and tool outputs are sent to the model provider you configure. Conversations, memory volumes, and tool logs stay in private local app storage on your device, with Markdown export and full database backup and restore.
 
+## Flyme Integration (This Fork)
+
+> **Fork-only adaptation**: This Flyme adaptation is maintained in a fork (`danwangshi/Eta/Eta`, forked from upstream [`Mangi-11/Eta`](https://github.com/Mangi-11/Eta)). The Flyme-enabled APK must be downloaded from this fork's **`flyme-latest` Release**, **not** from the upstream official Releases (upstream builds do not include these Flyme-specific hooks and fixes).
+
+- **Tested environment**: Meizu 20, Flyme 10.5.5 (Android 14 / SDK 34), KernelSU / Magisk Root + LSPosed (libxposed API 102).
+- **Download & updates**:
+  - Direct APK link (fixed URL, always points to the latest build): <https://github.com/danwangshi/Eta/releases/download/flyme-latest/Eta-flyme-latest.apk>
+  - Release page: <https://github.com/danwangshi/Eta/releases/tag/flyme-latest>
+  - The signing key is fixed, so future versions can be installed directly over the existing app. **Do not uninstall and reinstall**, as that wipes the Android Keystore keys and floating-window permission.
+- **LSPosed scopes**: Enable the Eta module for both `system` (`system_server`) and `com.android.systemui`, then reboot the phone.
+- **Official two-stage power-button interaction (no Aicy power-button wake required)**:
+  - Press and hold for ~0.5s to wake the selected assistant (default Eta, switchable in settings among Eta / Gemini / system default); releasing does not turn off the screen.
+  - Keep holding continuously for ~2.8s without lifting your finger to automatically dismiss the assistant overlay and bring up the native power-off menu.
+  - Implementation: hooks `PhoneWindowManager.powerLongPress` and `interceptPowerKeyUp` without relying on Aicy's `power_long_press_voice` switch. An "auto-set default assistant" option prevents Flyme from overwriting the assistant binding.
+- **Navigation-bar pill / mBack long-press screen Q&A**: In Flyme Settings, the "一圈即搜" toggle is labeled "长按导航栏识屏问答" on this ROM. It intercepts SystemUI's `com.flyme.systemui.navigationbar.actions.NavBarActionsConfig.helpStartAI(Context, String)` to replace long-pressing the gesture pill / Home / mBack Aicy screen recognition with waking the currently selected assistant for on-screen Q&A (first set the power-button assistant target above to Eta or Gemini). Turning this toggle off, or setting the target to "system default", keeps the original Aicy screen recognition. Note that Google's original Circle to Search is unavailable on Flyme: Flyme's `services.jar` removes `ContextualSearchManagerService`, and this integration does not require GSA on the device.
+- **Accessibility keep-alive & background virtual display**: The generic `SystemServer` / `DisplayManagerService` hooks have been verified to work on Flyme.
+- **Local Magpie self-signed HTTPS voice fix (bundled in this fork)**: When a local Magpie gateway (Alpine environment) enables HTTPS at `https://127.0.0.1:3425/v1`, its CA certificate carries a NameConstraints extension type rejected by Android BoringSSL (`unsupported name constraint type`), causing voice requests to falsely report a network connection failure. This fork fixes it in `SpeechHttp` / `MagpieLocalTrust`: only for loopback addresses (`127.0.0.1` / `localhost` / `::1`), if system CA validation fails, it explicitly verifies the Magpie local CA's certificate signature, validity period, and SAN hostname (public addresses still strictly follow system CA and standard HTTPS validation). Set the voice endpoint to `https://127.0.0.1:3425/v1` with a model such as `workbuddy/workbuddy-transcribe`.
+
 ## Documentation
 
 *(Documents below are in Chinese unless noted otherwise.)*
 
+- [Flyme Integration & Auto-Sync](docs/FLYME_USER_GUIDE.md): Detailed user guide for the Flyme adaptation and automatic release sync
 - [Why I Built Eta](docs/WHY_ETA_EN.md): Project motivation, mobile AI ecosystem boundaries, and the Agentic OS vision *(English)*
 - [Native Terminal Components](docs/TERMINAL_NATIVE.md): Building bundled PTY and PRoot native binaries
 - [Third-Party Notices](docs/THIRD_PARTY_NOTICES.md): Third-party libraries, fonts, icons, and open-source licenses

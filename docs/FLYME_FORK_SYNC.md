@@ -42,7 +42,7 @@
 
 ```bash
 git fetch origin
-git checkout main && git pull origin main
+git switch main && git pull origin main
 git merge origin/sync-conflict-YYYYMMDD-HHMMSS
 # 编辑冲突文件（重点检查 app/src/main/kotlin/io/github/mangi/eta/hook/flyme/ 等适配代码），解决后：
 git add <已解决的文件>
@@ -59,7 +59,7 @@ git push origin main
 ### 执行流程（`build-flyme`）
 
 1. 按 `sync` 输出的 `built_sha` 检出代码，调用上游 `./.github/actions/setup-build` 配置 JDK 25、Gradle、Android SDK 37.2。
-2. 运行 `./gradlew --no-configuration-cache :app:testReleaseUnitTest`（包含 `FlymePowerPolicyTest` 等 Flyme 测试），失败则上传测试报告并终止。
+2. 运行 `./gradlew --no-configuration-cache :app:testDebugUnitTest`（包含 `FlymePowerPolicyTest` 等 Flyme 测试），失败则上传测试报告并终止。
 3. 运行 `./gradlew --no-configuration-cache :app:assembleRelease`。
    - 未配置签名环境变量时，`app/build.gradle.kts` 生成的 release 包是**未签名的**，无法安装，因此下一步统一用 Android SDK `build-tools` 中的 `zipalign` + `apksigner` 签名并 `verify` 校验。
 4. 上传 APK 到 GitHub Actions **Artifacts**（保留 30 天）。
