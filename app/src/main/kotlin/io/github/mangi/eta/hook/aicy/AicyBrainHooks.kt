@@ -33,12 +33,14 @@ internal object AicyBrainHooks {
     private const val SEARCH_MODEL_CLASS = "com.meizu.ai.voiceplatformcommon.engine.model.SearchModel"
     private const val BIG_MODEL_MANAGER_CLASS = "com.meizu.voiceassistant.business.bigmodel.BigModelManager"
     private const val SEARCH_HANDLER_CLASS = "com.meizu.voiceassistant.business.bizhandler.a2"
+    private const val FLOAT_WINDOW_SERVICE_CLASS = "com.meizu.voiceassistant.service.FloatWindowService"
 
     private const val BRIDGE_AUTHORITY = "io.github.mangi.eta.aicy.bridge"
     private const val METHOD_START = "aicy.start"
     private const val METHOD_POLL = "aicy.poll"
     private const val METHOD_CANCEL = "aicy.cancel"
     private const val METHOD_RESET = "aicy.reset"
+    private const val METHOD_NEW_SESSION = "aicy.new_session"
 
     private val mainHandler by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { Handler(Looper.getMainLooper()) }
 
@@ -57,6 +59,7 @@ internal object AicyBrainHooks {
             hookRouting(hooks, classLoader)
             hookSearchHandler(hooks, classLoader)
             hookBigModelManager(hooks, classLoader)
+            hookFloatWindowSession(hooks, classLoader)
         }
     }
 
@@ -389,13 +392,30 @@ internal object AicyBrainHooks {
     }
 
     private fun resetBridgeHistory() {
-        runCatching {
-            resolveAppContext()?.contentResolver?.call(
-                Uri.parse("content://$BRIDGE_AUTHORITY"),
-                METHOD_RESET,
-                "default",
-                null,
-            )
+        startNewBridgeSession()
+    }
+
+    /** 通知 Eta 桥接轮换新会话 ID（每次 Aicy 浮窗启动/清空对话时调用） */
+    private fun startNewBridgeSession() {
+        Thread({
+            runCatching {
+                resolveAppContext()?.contentResolver?.call(
+                    Uri.parse("content://$BRIDGE_AUTHORITY"),
+                    METHOD_NEW_SESSION,
+                    null,
+                    null,
+                )
+            }
+        }, "Eta-AicyNewSession").start()
+    }
+
+    /** Hook FloatWindowService.onCreate：每次 Aicy 浮窗启动开启新的 Eta 归档会话 */
+    private fun hookFloatWindowSession(hooks: HookRegistrar, classLoader: ClassLoader) {
+        val serviceClass = HookSupport.findClassOrNull(classLoader, FLOAT_WINDOW_SERVICE_CLASS) ?: return
+        val onCreate = HookSupport.findMethod(serviceClass, "onCreate") ?: return
+        hooks.intercept("aicy.float-session", onCreate, "FloatWindowService.onCreate()") { chain ->
+            startNewBridgeSession()
+            chain.proceed()
         }
     }
 

@@ -48,6 +48,7 @@ class AicyAgentBridgeProvider : ContentProvider() {
         const val METHOD_POLL = "aicy.poll"
         const val METHOD_CANCEL = "aicy.cancel"
         const val METHOD_RESET = "aicy.reset"
+        const val METHOD_NEW_SESSION = "aicy.new_session"
         const val EXTRA_PROMPT = "prompt"
         const val EXTRA_CONVERSATION_ID = "conversation_id"
         const val EXTRA_RUN_ID = "run_id"
@@ -67,6 +68,10 @@ class AicyAgentBridgeProvider : ContentProvider() {
         private var appContext: Context? = null
 
         private val states = ConcurrentHashMap<String, RunState>()
+
+        /** 当前 Aicy 会话 ID：每次 Aicy 浮窗启动（onCreate）或清空对话时轮换新 ID */
+        @Volatile
+        private var activeConversationId: String = "aicy-" + UUID.randomUUID().toString()
 
         /** 每个 Aicy 会话保存最近若干轮纯文本历史，避免跨进程大对象历史膨胀 */
         private data class TurnPair(val user: String, val assistant: String)
@@ -130,7 +135,7 @@ class AicyAgentBridgeProvider : ContentProvider() {
                 val archivePayload = AgentExternalArchivePayload(
                     userText = prompt,
                     conversationKey = conversationKey,
-                    title = prompt.take(40),
+                    title = "Aicy：" + prompt.take(36),
                 )
                 val request = AgentRuntimeWire.RunRequest(
                     runId = runId,
@@ -185,9 +190,17 @@ class AicyAgentBridgeProvider : ContentProvider() {
                             val result = outcome.result
                             if (!result.ok) {
                                 state.error = result.error?.ifBlank { null } ?: "Agent 执行未成功"
-                            } else if (result.content.isNotBlank() && answerText.isBlank()) {
-                                state.chunks.add(result.content)
-                                answerText.append(result.content)
+                            } else {
+                                // 兜底：流式增量未包含最终回答时（如仅输出了进度提示或工具轮文本），补发 result.content
+                                val finalContent = result.content.trim()
+                                if (finalContent.isNotEmpty()) {
+                                    val streamed = answerText.toString()
+                                    if (!streamed.contains(finalContent)) {
+                                        val prefix = if (streamed.isNotEmpty() && !streamed.endsWith("\n")) "\n\n" else ""
+                                        state.chunks.add(prefix + finalContent)
+                                        answerText.append(prefix).append(finalContent)
+                                    }
+                                }
                             }
                             val answerClean = result.content.ifBlank { answerText.toString() }.trim()
                             if (answerClean.isNotBlank()) {
@@ -242,6 +255,15 @@ class AicyAgentBridgeProvider : ContentProvider() {
                 synchronized(conversationHistory) { conversationHistory.remove(convId) }
                 Bundle().apply { putBoolean(EXTRA_OK, true) }
             }
+            METHOD_NEW_SESSION -> {
+                val oldId = activeConversationId
+                activeConversationId = "aicy-" + UUID.randomUUID().toString()
+                synchronized(conversationHistory) { conversationHistory.remove(oldId) }
+                Bundle().apply {
+                    putBoolean(EXTRA_OK, true)
+                    putString(EXTRA_CONVERSATION_ID, activeConversationId)
+                }
+            }
             else -> errorBundle("Unknown method: $method")
         }
     }
@@ -256,7 +278,7 @@ class AicyAgentBridgeProvider : ContentProvider() {
 
         cleanupOldStates()
         val runId = "aicy-" + UUID.randomUUID().toString()
-        val conversationId = extras?.getString(EXTRA_CONVERSATION_ID)?.ifBlank { null } ?: "default"
+        val conversationId = extras?.getString(EXTRA_CONVERSATION_ID)?.ifBlank { null } ?: activeConversationId
         val state = RunState(conversationId)
         states[runId] = state
 
