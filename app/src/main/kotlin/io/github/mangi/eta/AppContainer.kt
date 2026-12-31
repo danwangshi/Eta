@@ -49,6 +49,7 @@ internal class AppContainer(
     fun initialize() {
         TerminalRuntime.initialize(appContext)
         MagpieGatewayHost.initialize(appContext)
+        io.github.mangi.eta.agent.voice.audio.SpeechHttp.initContext(appContext)
         RootAccess.initialize(appContext)
         SettingsDataStore.init(appContext)
 

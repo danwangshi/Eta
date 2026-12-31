@@ -4,24 +4,73 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.model.provider.AgentHttpClient
 import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.data.model.DoubaoSpeechConfig
+import java.io.File
 import java.io.IOException
+import java.security.cert.X509Certificate
 import java.util.UUID
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLSession
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
 
 internal object SpeechHttp {
-    val client = AgentHttpClient.client.newBuilder()
-        .retryOnConnectionFailure(false)
-        .followRedirects(false)
-        .build()
+    @Volatile
+    private var cachedClient: OkHttpClient? = null
+
+    fun initContext(context: android.content.Context) {
+        context.applicationContext.filesDir?.let { filesDir ->
+            synchronized(this) {
+                if (cachedClient == null) {
+                    cachedClient = buildClient(filesDir)
+                }
+            }
+        }
+    }
+
+    private fun buildClient(filesDir: File): OkHttpClient {
+        val builder = AgentHttpClient.client.newBuilder()
+            .retryOnConnectionFailure(false)
+            .followRedirects(false)
+        val (factory, tm) = MagpieLocalTrust.createSocketFactoryIfAvailable(filesDir)
+            ?: return builder.build()
+        val fallbackVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
+        return builder
+            .sslSocketFactory(factory, tm)
+            .hostnameVerifier { hostname: String, session: SSLSession ->
+                if (!MagpieLocalTrust.isLoopbackHostname(hostname)) {
+                    return@hostnameVerifier fallbackVerifier.verify(hostname, session)
+                }
+                // 系统能过就走系统；自签场景则从证书 SAN 验证目标主机名
+                runCatching { if (fallbackVerifier.verify(hostname, session)) return@hostnameVerifier true }
+                runCatching {
+                    val certs = session.peerCertificates.filterIsInstance<X509Certificate>()
+                    certs.firstOrNull()?.let { MagpieLocalTrust.verifyHostname(it, hostname) } == true
+                }.getOrDefault(false)
+            }
+            .build()
+    }
+
+    val client: OkHttpClient
+        get() = cachedClient ?: synchronized(this) {
+            cachedClient ?: run {
+                val dir = runCatching {
+                    Class.forName("android.app.ActivityThread")
+                        .getMethod("currentApplication").invoke(null) as? android.app.Application
+                }.getOrNull()?.filesDir
+                (if (dir != null) buildClient(dir) else AgentHttpClient.client.newBuilder()
+                    .retryOnConnectionFailure(false).followRedirects(false).build())
+                    .also { cachedClient = it }
+            }
+        }
 
     fun jsonRequest(url: String, apiKey: String, body: JSONObject): Request.Builder = Request.Builder()
         .url(url).header("Authorization", "Bearer ${apiKey.trim()}")
