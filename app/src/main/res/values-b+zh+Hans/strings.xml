@@ -357,6 +357,13 @@
   <string name="ui_lsposed_service_is_not_connected_44734d">LSPosed 服务未连接</string>
   <string name="ui_linux_tool_environment_314d22">Linux 工具环境</string>
   <string name="ui_provider_does_not_exist_83cee6">提供商不存在</string>
+  <string name="ui_power_surface_title">长按电源键唤起的界面</string>
+  <string name="ui_power_surface_summary">长按约 0.5s 弹出的会话界面（持续长按仍弹关机菜单）</string>
+  <string name="ui_power_surface_eta">Eta 会话界面</string>
+  <string name="ui_power_surface_aicy">Aicy 原生语音界面</string>
+  <string name="ui_power_surface_oem">系统默认电源键行为</string>
+  <string name="ui_aicy_brain_takeover_title">接管 Aicy 大脑（Aicy 界面 + Eta 干活）</string>
+  <string name="ui_aicy_brain_takeover_summary">使用 Aicy 内置收音识别、原生气泡与语音播报；开关/闹钟等本地指令仍由 Aicy 快速执行，其余交给 Eta Agent 跨应用处理</string>
   <string name="ui_flyme_screen_search_takeover_title">长按导航栏识屏问答</string>
   <string name="ui_flyme_screen_search_takeover_summary">接管 Flyme Home / mBack 长按识屏，改为屏幕问答（需先将上方电源键助理目标设为 Eta 或 Gemini）</string>
   <string name="ui_search_in_one_turn_179584">一圈即搜</string>

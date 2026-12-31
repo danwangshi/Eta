@@ -56,6 +56,8 @@ internal object AgentRuntimeWire {
     const val ETA_VOICE_HANDOFF_SOURCE = "eta_voice"
     const val SCHEDULED_TASK_HANDOFF_SOURCE = "scheduled_task"
     const val ETA_MIND_PULSE_HANDOFF_SOURCE = "eta_mind_pulse"
+    /** Flyme Aicy 大脑接管入口：归档到 Eta 会话历史，浮窗进度卡保持正常显示 */
+    const val AICY_BRIDGE_HANDOFF_SOURCE = "aicy_bridge"
 
     internal class PayloadTooLargeException(sizeBytes: Int) : IllegalArgumentException(
         "Agent Runtime 请求元数据过大（$sizeBytes bytes）；请缩短输入或会话历史后重试"

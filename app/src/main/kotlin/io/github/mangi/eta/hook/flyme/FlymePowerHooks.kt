@@ -63,6 +63,9 @@ internal object FlymePowerHooks {
             priority = XposedInterface.PRIORITY_HIGHEST,
         ) { chain ->
             val pwm = chain.getThisObject()
+            if (Prefs.powerAssistantTarget() == io.github.mangi.eta.config.PowerAssistantTarget.OEM) {
+                return@intercept chain.proceed()
+            }
             val context = HookSupport.getFieldValue(pwm, "mContext") as? Context
             if (!handlePowerTrigger(context, "FlymePower.longPress", hooks.logger)) {
                 return@intercept chain.proceed()
@@ -185,6 +188,9 @@ internal object FlymePowerHooks {
             description = "PhoneWindowManagerInjectImpl.startVoiceActivity(Context,String)",
             priority = XposedInterface.PRIORITY_HIGHEST,
         ) { chain ->
+            if (Prefs.powerAssistantTarget() == io.github.mangi.eta.config.PowerAssistantTarget.OEM) {
+                return@intercept chain.proceed()
+            }
             if (!FlymePowerPolicy.isPowerAssistantEntrance(chain.getArg(1))) {
                 return@intercept chain.proceed()
             }

@@ -99,7 +99,7 @@
 
 ## Flyme 适配说明（本 Fork）
 
-已在 **魅族 20 / Flyme 10.5.5（Android 14）+ KernelSU + LSPosed（API 102）** 上实机验证。LSPosed 需勾选 `system` 与 `com.android.systemui` 两个作用域并重启手机，同时授予 Eta「悬浮窗」权限（否则浮窗一闪即退）。
+已在 **魅族 20 / Flyme 10.5.5（Android 14）+ KernelSU + LSPosed（API 102）** 上实机验证。LSPosed 需勾选 `system`、`com.android.systemui` 与 `com.meizu.voiceassistant` 三个作用域并重启手机，同时授予 Eta「悬浮窗」权限（否则浮窗一闪即退）。
 
 ### 电源键官方双段长按（无需开启 Aicy 电源唤醒）
 
@@ -111,6 +111,15 @@
 
 - 拦截 Flyme SystemUI 的统一识屏入口 `NavBarActionsConfig.helpStartAI`，在设置页开启「**长按导航栏识屏问答**」（需电源键助理目标非「系统默认」）后，长按底部小横条 / mBack 会直接唤起所选助理进行屏幕问答；关闭开关则保留原 Aicy 识屏。
 - 因 Flyme 系统移除了 `ContextualSearchManagerService`（无 `contextual_search` 服务），Google 原版一圈即搜不适用于 Flyme，故以 Eta 自带的截图与屏幕上下文问答替代。
+
+### 接管 Aicy 大脑（Aicy 外壳 + Eta 干活）
+
+在设置页打开「**接管 Aicy 大脑**」开关后（默认关闭），Aicy 的语音收音、气泡界面与语音播报全部保留原生，中间的对话大脑与执行引擎换成 Eta Agent：
+
+- 手电筒、WiFi/蓝牙、闹钟、定时器、电话/短信、打开 App、快捷指令等**本地白名单小技能仍由 Aicy 原生毫秒执行**；
+- 其余问答、搜索、跨 App 复杂任务全部交给 **Eta Agent Runtime**（后台虚拟屏静默执行），进度与回答流式显示在 Aicy 原生气泡并由 Aicy 内置 TTS 朗读，绝不掉进 Aicy 网页搜索；
+- 免魅族账号 OAuth 与大模型资格弹窗，点停止可同步取消 Eta 任务；
+- Aicy 发起的任务以 `aicy_bridge` 归档到 Eta「会话历史」，可回 Eta 查看完整思考与工具轨迹。
 
 ### 本机 Magpie 自签 HTTPS 语音识别修复
 

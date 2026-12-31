@@ -39,6 +39,7 @@ internal object Prefs {
         const val POWER_KEY_TAKEOVER = "power_key_takeover"
         const val ASSISTANT_AUTO_CONFIG = "assistant_auto_config"
         const val GESTURE_BAR_CIRCLE_TO_SEARCH = "gesture_bar_circle_to_search"
+        const val AICY_BRAIN_TAKEOVER = "aicy_brain_takeover"
         const val DOUBLE_FINGER_CIRCLE_TO_SEARCH = "double_finger_circle_to_search"
         const val AGENT_TERMINAL_TOOLS = "agent_terminal_tools"
         const val AGENT_BROWSER_TOOLS = "agent_browser_tools"
@@ -62,6 +63,7 @@ internal object Prefs {
             POWER_KEY_TAKEOVER to false,
             ASSISTANT_AUTO_CONFIG to false,
             GESTURE_BAR_CIRCLE_TO_SEARCH to true,
+            AICY_BRAIN_TAKEOVER to false,
             DOUBLE_FINGER_CIRCLE_TO_SEARCH to false,
             AGENT_TERMINAL_TOOLS to true,
             AGENT_BROWSER_TOOLS to true,

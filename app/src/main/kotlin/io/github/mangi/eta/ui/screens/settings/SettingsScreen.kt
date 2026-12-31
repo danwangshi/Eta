@@ -648,11 +648,20 @@ private fun SettingsPageContent(
                     onClick = { onNavigate(AppRoute.AssistantOverlaySettings) },
                     holdDownState = selectedRoute.matchesSettingsEntry(AppRoute.AssistantOverlaySettings),
                 )
+                if ((prefs != null || hasConnectedFramework) && isFlymeDevice()) {
+                    SwitchPref(
+                        context = context,
+                        prefs = prefs,
+                        title = stringResource(R.string.ui_aicy_brain_takeover_title),
+                        summary = stringResource(R.string.ui_aicy_brain_takeover_summary),
+                        key = Prefs.Keys.AICY_BRAIN_TAKEOVER,
+                    )
+                }
                 if (prefs != null || hasConnectedFramework) {
                     GlassDropdownPreference(
                         title = stringResource(R.string.ui_long_press_the_power_button_1958d0),
                         items = powerAssistantItems,
-                        selectedIndex = powerAssistantTargets.indexOf(powerAssistantTarget),
+                        selectedIndex = powerAssistantTargets.indexOf(powerAssistantTarget).coerceAtLeast(0),
                         backdrop = currentGlassOverlayBackdrop(),
                         onSelectedIndexChange = onPowerTargetSelect,
                         enabled = prefs != null,

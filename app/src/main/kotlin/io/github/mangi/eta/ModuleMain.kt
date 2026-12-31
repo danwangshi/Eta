@@ -13,6 +13,7 @@ import io.github.mangi.eta.core.safeLogType
 import io.github.mangi.eta.hook.aimemory.ColorOsMemoryHooks
 import io.github.mangi.eta.hook.colordirect.ColorDirectHooks
 import io.github.mangi.eta.hook.google.GoogleAppHooks
+import io.github.mangi.eta.hook.aicy.AicyBrainHooks
 import io.github.mangi.eta.hook.flyme.FlymeScreenSearchHooks
 import io.github.mangi.eta.hook.google.GoogleEligibilityHooks
 import io.github.mangi.eta.hook.hyperos.HyperOsLauncherHooks
@@ -104,6 +105,12 @@ class ModuleMain : XposedModule() {
                 }
             }
 
+            ModuleConfig.AICY_PACKAGE -> {
+                if (isCurrentPackageProcess(ModuleConfig.AICY_PACKAGE)) {
+                    recordInstallation(AicyBrainHooks.install(this, logger, param.classLoader))
+                }
+            }
+
             ModuleConfig.XIAOAI_PACKAGE -> {
                 if (isCurrentPackageProcess(ModuleConfig.XIAOAI_PACKAGE)) {
                     recordInstallation(HyperOsScreenSearchHooks.install(this, logger, param.classLoader))
@@ -130,7 +137,8 @@ class ModuleMain : XposedModule() {
             isPackageProcess(processName, ModuleConfig.GOOGLE_PACKAGE) ||
             isPackageProcess(processName, ModuleConfig.COLOR_DIRECT_PACKAGE) ||
             processName == ModuleConfig.COLOROS_MEMORY_PACKAGE ||
-            isPackageProcess(processName, ModuleConfig.XIAOAI_PACKAGE)
+            isPackageProcess(processName, ModuleConfig.XIAOAI_PACKAGE) ||
+            isPackageProcess(processName, ModuleConfig.AICY_PACKAGE)
     }
 
     private fun isPackageProcess(processName: String, packageName: String): Boolean =

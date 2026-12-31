@@ -38,7 +38,7 @@
 
 1. **LSPosed 激活并勾选作用域**
    - 在 LSPosed 管理器中找到 `Eta`，确认开启模块。
-   - 作用域勾选 **`系统框架（system）`** 和 **`系统界面（com.android.systemui）`**。
+   - 作用域勾选 **`系统框架（system）`**、**`系统界面（com.android.systemui）`** 和 **`Aicy（com.meizu.voiceassistant）`**（勾选 Aicy 才能在 Aicy 界面里接管大脑）。
    - 重启手机。
 2. **授予系统权限（重点检查「悬浮窗」）**
    - 进入 Eta「权限管理」，确认授予：**悬浮窗显示（`SYSTEM_ALERT_WINDOW`）**、无障碍、通知读取、麦克风、通知权限。
@@ -92,7 +92,28 @@
 - **无障碍后台防杀（AccessibilityServiceEnforcer）**：基于 `SystemServer.startOtherServices` 挂钩，Flyme 签名一致，可保持 Eta 无障碍服务在后台/重启后不被系统回收关闭。
 - **后台受信任虚拟屏增强（VirtualDisplaySystemHooks）**：Flyme 的 `DisplayManagerService$BinderService` 与 `ActivityTaskManagerService` 签名兼容，支持 GUI Agent 在后台虚拟屏中跨应用静默运行。
 
-### 4.4 不适用的 ColorOS 专属能力（在 Flyme 上保持关闭/不可用）
+### 4.4 接管 Aicy 大脑（Aicy 外壳 + Eta 执行）
+
+在设置页「系统助手接管」卡片中打开「**接管 Aicy 大脑（Aicy 界面 + Eta 干活）**」开关后（仅 Flyme 设备显示，默认关闭）：
+
+- **语音收音、对话气泡、语音播报（TTS）全部使用 Aicy 内置能力**，不调用外部 ASR/TTS 接口；
+- **本地白名单分流**：系统开关（手电筒、WiFi、蓝牙等 `CMD`）、闹钟/日程（`CALENDAR`/`SCHEDULE`）、定时器（`TIMER`）、电话/联系人/短信、打开 App、快捷指令（`OPEN_ACTION`）等单一明确指令仍由 **Aicy 原生 Handler 毫秒级本地执行**；
+- **其余请求全部交给 Eta Agent Runtime**：问答、闲聊、联网搜索、跨 App 复杂任务由 Eta 在后台虚拟屏静默执行，执行进度（「正在打开应用…」等）和最终回答以流式文字显示在 Aicy 原生气泡中，并由 Aicy 内置 TTS 朗读；
+- **绝不落入网页搜索**：Aicy 原生会降级到网页搜索的意图（`source=search` / `search_va`）以及多步复合长句（含「然后」「接着」「顺便」等连接词或超过 45 字）一律改道交给 Eta；
+- **免魅族账号**：跳过 Aicy 的 OAuth 账号鉴权、大模型灰度资格检查与隐私授权弹窗；
+- **停止与清空同步**：点击 Aicy 的停止生成会同步取消 Eta 正在执行的任务；新建/清空对话会同步清空 Eta 侧多轮上下文；
+- **任务记录归档**：Aicy 发起的每一轮 Eta 任务都会以 `aicy_bridge` 来源归档到 Eta 的「会话历史」（标题取用户原话），可回 Eta 查看完整思考与工具轨迹；
+- **Eta 悬浮进度卡保持显示**：Aicy 气泡与 Eta 悬浮进度卡同时可见，方便随时回到 Eta 查看详情。
+
+**实现要点（供维护者参考）**：
+- 在 `com.meizu.voiceassistant` 进程中安装 `hook/aicy/AicyBrainHooks.kt`：
+  - 拦截 `com.meizu.ai.voiceplatform.bizframework.c.d`（新话题分发）与 `f`（多轮追问）：白名单 Biz 原样放行，其余构造 `SearchModel` 并改道交给 Eta；
+  - 拦截 `SearchHandler.a1()`（OAuth 成功回调）直接调用其私有 `c1()`，跳过 `llm_grant` 隐私弹窗；拦截 `BigModelManager.B()` 在接管开启时恒返回 `true`，避免 `SearchHandler.M` 降级进网页搜索；
+  - 拦截 `BigModelManager.E(String, boolean, a)`：不执行魅族大模型请求，改为通过 `ContentProvider`（`content://<applicationId>.aicy.bridge`，仅放行 `SYSTEM_UID`/自身 UID）调用 Eta 主进程的 `AicyAgentBridgeProvider`，后者在 Eta 进程内用 `AgentRuntimeClient` 运行 Agent Loop，Aicy 侧轮询拉取增量文本并回调原生 `listener.d()` / `onFinish()` / `c()`，复用 Aicy 原生打字机气泡与分句 TTS；
+  - 拦截 `BigModelManager.j()`（停止）取消 Eta 运行中的 run，拦截 `l()` / `H(int)` 清空 Eta 侧对话历史；
+  - 所有 Hook 均做版本兼容保护：找不到目标方法时自动跳过并回落 Aicy 原生大脑，不闪退。
+
+### 4.5 不适用的 ColorOS 专属能力（在 Flyme 上保持关闭/不可用）
 
 - **小布记忆与 DMP（系统数据聚合服务）**：`AgentToolCapabilities.isColorOsDevice()` 只对 `oppo` / `oneplus` / `realme` 返回 true，在魅族设备上自动隐藏小布记忆与 DMP 聚合账单/行程等工具，不会误调用。
 - **系统原生闹钟/便签私有 Provider（ColorOS 地址）**：ColorOS 专属 Provider（如 `com.oplus.alarmclock.ai`）在 Flyme 上不可用；日历、闹钟等标准 Android Intent/日历权限接口不受影响。

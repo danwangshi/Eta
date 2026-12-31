@@ -219,6 +219,11 @@
         </service>
 
         <provider
+            android:name=".agent.bridge.AicyAgentBridgeProvider"
+            android:authorities="${applicationId}.aicy.bridge"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+        <provider
             android:name=".agent.accessibility.AgentAccessibilityHealthProvider"
             android:authorities="${applicationId}.accessibility.health"
             android:exported="true"
